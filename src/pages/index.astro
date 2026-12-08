@@ -1,8 +1,9 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import ISRCalculator from '../components/ISRCalculator';
+import { periodoActual } from '../lib/isr';
 ---
 
 <Layout title="Calculadora ISR República Dominicana 2026 | Calcula tu Impuesto Sobre la Renta">
-  <ISRCalculator client:load />
+  <ISRCalculator client:load periodoInicial={periodoActual()} />
 </Layout>

@@ -4,8 +4,8 @@ Una calculadora moderna y accesible construida con **Astro** para calcular el Im
 
 ## 🚀 Características
 
+- **Selector de mes y año**: los montos TSS y la escala ISR cambian según el período
 - **Cálculo automático** de ISR, TSS, AFP, SFS y monto neto
-- **Tema claro/oscuro** con persistencia en localStorage
 - **Interfaz responsive** optimizada para móviles y escritorio
 - **Validación inteligente** de datos de entrada
 - **Exportación** de resultados en formato texto
@@ -57,7 +57,7 @@ docker compose logs -f
 docker compose down
 ```
 
-La aplicación estará disponible en: **http://localhost:3000**
+La aplicación estará disponible en: **http://localhost:4000**
 
 #### Usando Docker directamente
 
@@ -65,7 +65,7 @@ La aplicación estará disponible en: **http://localhost:3000**
 # Construir la imagen
 docker build -t isr-calculator .
 
-# Ejecutar el contenedor
+# Ejecutar el contenedor (disponible en http://localhost:3000)
 docker run -p 3000:80 isr-calculator
 
 # Ejecutar en segundo plano con nombre
@@ -97,19 +97,24 @@ docker stats
 ### Testing
 
 ```bash
-# El proyecto Astro no incluye testing por defecto
-# Para agregar testing, instalar Vitest:
-npm install -D vitest @vitest/ui jsdom @testing-library/react
-
-# Luego ejecutar:
-npm run test
+npm test
 ```
+
+### Verificación semanal de montos
+
+El workflow `.github/workflows/verificar-montos.yml` corre cada lunes (y a mano desde la pestaña Actions). Compara la exención ISR (DGII) y los topes, porcentajes y per cápita (TSS) con los valores vigentes hoy en `src/lib/isr.ts` (para los avisos de la TSS también vale una fila futura ya cargada). Si algo cambió o una fuente no se puede leer, abre (o actualiza) un único issue "Revisar montos DGII/TSS". Nada se corrige solo.
+
+```bash
+node scripts/verificar-montos.mjs   # requiere Node 22.18+; exit 0 = todo coincide
+```
+
+GitHub desactiva las tareas programadas de los repos públicos tras 60 días sin actividad.
 
 ## 📱 Uso
 
 1. **Ingresa tus datos**:
    - Ingresos totales mensuales
-   - Número de dependientes
+   - Número de dependientes adicionales
 
 2. **Visualiza los resultados**:
    - Monto neto a cobrar
@@ -117,7 +122,6 @@ npm run test
    - Información detallada de descuentos
 
 3. **Funciones adicionales**:
-   - **Tema**: Alterna entre modo claro y oscuro
    - **Exportar**: Descarga los resultados en formato texto
    - **Limpiar**: Resetea todos los campos
 
@@ -126,38 +130,60 @@ npm run test
 ```
 src/
 ├── components/          # Componentes React
-│   ├── ISRCalculator.tsx
-│   └── ThemeToggle.tsx
+│   └── ISRCalculator.tsx
+├── lib/                # Cálculo de ISR/TSS y escalas por año
+│   └── isr.ts
 ├── layouts/            # Layouts de Astro
 │   └── Layout.astro
 ├── pages/              # Páginas de Astro
 │   └── index.astro
 └── styles/             # Estilos globales
     └── global.css
+scripts/verificar-montos.mjs   # Comparación con DGII/TSS
+tests/isr.test.mjs             # Pruebas (npm test)
+.github/workflows/             # Verificación semanal
 ```
 
 ## 🎯 Características Técnicas
 
 - **Astro 4.0** para sitios estáticos optimizados
 - **React 18** para componentes interactivos
-- **Tailwind CSS** para estilos con tema claro/oscuro
+- **Tailwind CSS** para estilos
 - **TypeScript** para type safety
 - **Lucide React** para iconos
 - **Build optimizado** con tree-shaking automático
 
-## 📊 Escalas de ISR (2025)
+## 📊 Escalas de ISR (2024-2026)
 
 - **RD$ 0 - RD$ 416,220**: 0%
 - **RD$ 416,220.01 - RD$ 624,329**: 15%
 - **RD$ 624,329.01 - RD$ 867,123**: 20%
 - **Más de RD$ 867,123**: 25%
 
+Desde el ejercicio fiscal 2027 (Ley 30-26, art. 10): exento hasta RD$ 480,000; 15% hasta 685,000; RD$ 30,750 + 20% hasta 910,000; RD$ 75,750 + 25% hasta 4,800,000; RD$ 1,048,250 + 27% en adelante. La escala se activa sola el 1 de enero de 2027 (hora de Santo Domingo).
+
 ## 🔧 Configuración TSS
+
+Los montos dependen del período (`MONTOS_TSS` en `src/lib/isr.ts`). Para agregar un cambio, agrega una fila nueva con su mes de inicio y la escala nueva en `ESCALAS_ISR`; nunca edites una fila anterior. En un mes futuro se usan los últimos montos publicados.
+
+| Desde | Salario mínimo cotizable | Per cápita |
+|---|---|---|
+| 2024-01 | RD$ 18,702.00 | RD$ 1,715.46 |
+| 2024-02 | RD$ 19,352.50 | RD$ 1,715.46 |
+| 2025-04 | RD$ 21,674.80 | RD$ 1,715.46 |
+| 2025-11 | RD$ 21,674.80 | RD$ 1,919.78 |
+| 2026-02 | RD$ 23,223.00 | RD$ 1,919.78 |
+| 2026-10 | RD$ 23,223.00 | RD$ 1,970.42 |
+
+Vigente desde octubre 2026:
+
 
 - **AFP**: 2.87% (tope: 20 salarios mínimos)
 - **SFS**: 3.04% (tope: 10 salarios mínimos)
-- **Descuento por dependiente**: RD$ 1,919.78
-- **Salario mínimo cotizable**: RD$ 15,600
+- **Tope AFP**: RD$ 464,460
+- **Tope SFS**: RD$ 232,230
+- **Descuento por dependiente adicional**: RD$ 1,970.42 (solo padres, suegros u otros dependientes adicionales)
+- **Salario mínimo cotizable**: RD$ 23,223
 
 ## 🤝 Contribuir
 

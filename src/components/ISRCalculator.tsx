@@ -1,5 +1,6 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import { DollarSign, TrendingUp, Download, RotateCcw, ChevronDown, ChevronRight } from 'lucide-react';
+import { ESCALAS_ISR, MONTOS_TSS, TAX_CONFIG, calculoIsrRd, createInitialData, escalaIsr, montosTss, periodoActual } from '../lib/isr';
 
 // Types
 interface CalculationInputs {
@@ -7,123 +8,52 @@ interface CalculationInputs {
   numeroDependientes: number;
 }
 
-interface ISRData {
-  isr: { name: string; value: number };
-  imponible: { name: string; value: number };
-  tss: { name: string; value: number };
-  afp: { name: string; value: number };
-  sfs: { name: string; value: number };
-  percapita: { name: string; value: number };
-  cobro: { name: string; value: number };
-}
-
-// Tax Configuration
-const TAX_CONFIG = {
-  salarioMinimoCotizable: 15600.00,
-  afpPorciento: 2.87,
-  sfsPorciento: 3.04,
-  topeAfpMultiplier: 20,
-  topeSfsMultiplier: 10,
-  descuentoPorDependiente: 1919.78,
-  escala1Hasta: 416220.00,
-  escala2Hasta: 624329.00,
-  escala3Hasta: 867123.00,
-  escala3Monto: 31216.00,
-  escala4Monto: 79776.00,
-  escala2Porciento: 0.15,
-  escala3Porciento: 0.20,
-  escala4Porciento: 0.25,
-};
-
 // Utility functions
-function createInitialData(): ISRData {
-  return {
-    isr: { name: 'Monto ISR', value: 0 },
-    imponible: { name: 'Monto Imponible', value: 0 },
-    tss: { name: 'Monto TSS', value: 0 },
-    afp: { name: 'Monto AFP', value: 0 },
-    sfs: { name: 'Monto SFS', value: 0 },
-    percapita: { name: 'Monto Percapita', value: 0 },
-    cobro: { name: 'Monto A Cobrar', value: 0 }
-  };
+function formatCurrency(value: number): string {
+  return new Intl.NumberFormat('es-DO', {
+    style: 'currency',
+    currency: 'DOP',
+    minimumFractionDigits: 2
+  }).format(value);
 }
 
-function setValue(data: ISRData, name: keyof ISRData, value: number): void {
-  data[name].value = Math.round(value * 1000) / 1000;
+function formatNumber(value: number): string {
+  if (value === 0) return '';
+  return new Intl.NumberFormat('es-DO', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
+  }).format(value);
 }
 
-function calculoTssRd(bodyData: ISRData, totalIngresos: number = 0, numeroDependientes: number = 0): ISRData {
-  const config = TAX_CONFIG;
-  const topeAfp = config.salarioMinimoCotizable * config.topeAfpMultiplier;
-  const topeSfs = config.salarioMinimoCotizable * config.topeSfsMultiplier;
-  const descuentoPercapitaTss = numeroDependientes * config.descuentoPorDependiente;
+// Clases completas (no armadas con texto) para que Tailwind las genere
+const COLORES_TRAMO = [
+  { fondo: 'bg-green-50', texto: 'text-green-600' },
+  { fondo: 'bg-yellow-50', texto: 'text-yellow-600' },
+  { fondo: 'bg-orange-50', texto: 'text-orange-600' },
+  { fondo: 'bg-red-50', texto: 'text-red-600' },
+  { fondo: 'bg-red-100', texto: 'text-red-700' },
+];
 
-  const totalIngresosTssAfp = totalIngresos > topeAfp ? topeAfp : totalIngresos;
-  const totalIngresosTssSfs = totalIngresos > topeSfs ? topeSfs : totalIngresos;
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+// Años desde la primera fila TSS hasta el último año con escala (o el actual si es posterior)
+const ANIO_MIN = Number(MONTOS_TSS[0].desde.slice(0, 4));
+const anioMax = (actual: number) => Math.max(ESCALAS_ISR[ESCALAS_ISR.length - 1].anio, actual);
+const claseCampo = 'w-full px-4 py-3 lg:py-4 border border-gray-300 bg-white text-gray-900 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all duration-200 text-base lg:text-lg font-medium';
 
-  const afpCalculo = (totalIngresosTssAfp * config.afpPorciento) / 100;
-  const sfsCalculo = (totalIngresosTssSfs * config.sfsPorciento) / 100;
+const monto = (n: number) => `RD$ ${n.toLocaleString('es-DO')}`;
 
-  setValue(bodyData, 'tss', afpCalculo + sfsCalculo + descuentoPercapitaTss);
-  setValue(bodyData, 'afp', afpCalculo);
-  setValue(bodyData, 'sfs', sfsCalculo);
-  setValue(bodyData, 'percapita', descuentoPercapitaTss);
+export default function ISRCalculator({ periodoInicial }: { periodoInicial: string }) {
+  const [periodo, setPeriodo] = useState(periodoInicial);
+  const [actual, setActual] = useState(periodoInicial);
+  // La página es estática: al abrirla en otro mes se corrige tras montar
+  useEffect(() => { setPeriodo(periodoActual()); setActual(periodoActual()); }, []);
+  const anio = Number(periodo.slice(0, 4));
+  const mes = Number(periodo.slice(5));
+  const escala = escalaIsr(anio);
+  const { salarioMinimoCotizable, descuentoPorDependiente } = montosTss(periodo);
+  const nombrePeriodo = `${MESES[mes - 1]} ${anio}`;
+  const anios = Array.from({ length: anioMax(Number(actual.slice(0, 4))) - ANIO_MIN + 1 }, (_, i) => ANIO_MIN + i);
 
-  return bodyData;
-}
-
-function calculoIsrRd(bodyData: ISRData, totalIngresos: number = 0, totalIngresosTss: number = 0, numeroDependientes: number = 0): ISRData {
-  const config = TAX_CONFIG;
-  
-  if (totalIngresosTss === 0) totalIngresosTss = totalIngresos;
-
-  calculoTssRd(bodyData, totalIngresosTss, numeroDependientes);
-
-  const totalIngresosImponible = (totalIngresos - bodyData.tss.value) * 12;
-
-  const escalas = [
-    {
-      desde: 0,
-      hasta: config.escala1Hasta,
-      calculo: () => 0
-    },
-    {
-      desde: config.escala1Hasta + 0.01,
-      hasta: config.escala2Hasta,
-      calculo: () => (totalIngresosImponible - (config.escala1Hasta + 0.01)) * config.escala2Porciento / 12
-    },
-    {
-      desde: config.escala2Hasta + 0.01,
-      hasta: config.escala3Hasta,
-      calculo: () => ((totalIngresosImponible - (config.escala2Hasta + 0.01)) * config.escala3Porciento + config.escala3Monto) / 12
-    },
-    {
-      desde: config.escala3Hasta + 0.01,
-      hasta: 999999999999999,
-      calculo: () => ((totalIngresosImponible - (config.escala3Hasta + 0.01)) * config.escala4Porciento + config.escala4Monto) / 12
-    }
-  ];
-
-  let isrCalculated = false;
-  for (const escala of escalas) {
-    if (totalIngresosImponible >= escala.desde && totalIngresosImponible <= escala.hasta) {
-      setValue(bodyData, 'isr', escala.calculo());
-      isrCalculated = true;
-      break;
-    }
-  }
-
-  if (!isrCalculated) {
-    setValue(bodyData, 'isr', 0);
-  }
-
-  setValue(bodyData, 'cobro', totalIngresos - bodyData.isr.value - bodyData.tss.value);
-  setValue(bodyData, 'imponible', totalIngresosImponible / 12);
-
-  return bodyData;
-}
-
-export default function ISRCalculator() {
   const [inputs, setInputs] = useState<CalculationInputs>({
     totalIngresos: 0,
     numeroDependientes: 0
@@ -138,8 +68,8 @@ export default function ISRCalculator() {
     }
 
     const bodyData = createInitialData();
-    return calculoIsrRd(bodyData, inputs.totalIngresos, 0, inputs.numeroDependientes);
-  }, [inputs.totalIngresos, inputs.numeroDependientes]);
+    return calculoIsrRd(bodyData, inputs.totalIngresos, 0, inputs.numeroDependientes, periodo);
+  }, [inputs.totalIngresos, inputs.numeroDependientes, periodo]);
 
   const handleInputChange = useCallback((field: keyof CalculationInputs, value: number) => {
     setInputs(prev => ({
@@ -155,22 +85,6 @@ export default function ISRCalculator() {
     });
     setDisplayValue('');
   }, []);
-
-  const formatCurrency = (value: number): string => {
-    return new Intl.NumberFormat('es-DO', {
-      style: 'currency',
-      currency: 'DOP',
-      minimumFractionDigits: 2
-    }).format(value);
-  };
-
-  const formatNumber = (value: number): string => {
-    if (value === 0) return '';
-    return new Intl.NumberFormat('es-DO', {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2
-    }).format(value);
-  };
 
   const handleSalaryChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     let value = e.target.value.replace(/[^\d.]/g, '');
@@ -217,8 +131,11 @@ export default function ISRCalculator() {
     setDisplayValue(formatNumber(inputs.totalIngresos));
   };
 
-  const handleSalaryFocus = () => {
-    setDisplayValue(inputs.totalIngresos.toString());
+  const handleSalaryFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    setDisplayValue(inputs.totalIngresos ? inputs.totalIngresos.toString() : '');
+    // Reescribir el valor pierde la selección: se reselecciona para que escribir lo reemplace
+    requestAnimationFrame(() => input.select());
   };
 
   const handleExport = useCallback(() => {
@@ -226,20 +143,21 @@ export default function ISRCalculator() {
 Calculadora ISR República Dominicana
 ===================================
 
+Período: ${nombrePeriodo}
 Datos de Entrada:
-- Ingresos Mensuales: RD$ ${inputs.totalIngresos.toLocaleString()}
-- Dependientes: ${inputs.numeroDependientes}
+- Ingresos Mensuales: ${formatCurrency(inputs.totalIngresos)}
+- Dependientes Adicionales: ${inputs.numeroDependientes}
 
 Resultados:
-- Monto Neto a Cobrar: RD$ ${results.cobro.value.toLocaleString()}
-- ISR: RD$ ${results.isr.value.toLocaleString()}
-- TSS Total: RD$ ${results.tss.value.toLocaleString()}
-  - AFP: RD$ ${results.afp.value.toLocaleString()}
-  - SFS: RD$ ${results.sfs.value.toLocaleString()}
-  - Percápita: RD$ ${results.percapita.value.toLocaleString()}
-- Monto Imponible: RD$ ${results.imponible.value.toLocaleString()}
+- Monto Neto a Cobrar: ${formatCurrency(results.cobro.value)}
+- ISR: ${formatCurrency(results.isr.value)}
+- TSS Total: ${formatCurrency(results.tss.value)}
+  - AFP: ${formatCurrency(results.afp.value)}
+  - SFS: ${formatCurrency(results.sfs.value)}
+  - Percápita: ${formatCurrency(results.percapita.value)}
+- Monto Imponible: ${formatCurrency(results.imponible.value)}
 
-Total Descuentos: RD$ ${(results.isr.value + results.tss.value).toLocaleString()}
+Total Descuentos: ${formatCurrency(results.isr.value + results.tss.value)}
 
 Generado el: ${new Date().toLocaleDateString('es-DO')}
     `.trim();
@@ -253,7 +171,7 @@ Generado el: ${new Date().toLocaleDateString('es-DO')}
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  }, [inputs, results]);
+  }, [inputs, results, nombrePeriodo]);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-secondary-50">
@@ -287,6 +205,24 @@ Generado el: ${new Date().toLocaleDateString('es-DO')}
             </div>
             
             <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="mes" className="block text-sm font-semibold text-gray-700 mb-2">Mes</label>
+                  <select id="mes" value={mes} onChange={(e) => setPeriodo(`${anio}-${e.target.value.padStart(2, '0')}`)} className={claseCampo}>
+                    {MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="anio" className="block text-sm font-semibold text-gray-700 mb-2">Año</label>
+                  <select id="anio" value={anio} onChange={(e) => setPeriodo(`${e.target.value}-${periodo.slice(5)}`)} className={claseCampo}>
+                    {anios.map((a) => <option key={a} value={a}>{a}</option>)}
+                  </select>
+                </div>
+                {periodo > actual && (
+                  <p className="col-span-2 text-sm text-gray-500">Mes futuro: se usan los últimos montos de la TSS publicados.</p>
+                )}
+              </div>
+
               <div>
                 <label htmlFor="totalIngresos" className="block text-sm font-semibold text-gray-700 mb-2">
                   Ingresos Totales Mensuales
@@ -298,6 +234,7 @@ Generado el: ${new Date().toLocaleDateString('es-DO')}
                   </span>
                   <input
                     type="text"
+                    inputMode="decimal"
                     id="totalIngresos"
                     value={displayValue}
                     onChange={handleSalaryChange}
@@ -314,7 +251,7 @@ Generado el: ${new Date().toLocaleDateString('es-DO')}
 
               <div>
                 <label htmlFor="numeroDependientes" className="block text-sm font-semibold text-gray-700 mb-2">
-                  Número de Dependientes
+                  Dependientes Adicionales
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500 font-medium pointer-events-none">
@@ -337,7 +274,7 @@ Generado el: ${new Date().toLocaleDateString('es-DO')}
                   />
                 </div>
                 <p className="text-sm text-gray-500 mt-2">
-                  Descuento: {formatCurrency(inputs.numeroDependientes * TAX_CONFIG.descuentoPorDependiente)} (RD$ {TAX_CONFIG.descuentoPorDependiente.toLocaleString()} por dependiente)
+                  Descuento: {formatCurrency(inputs.numeroDependientes * descuentoPorDependiente)} (RD$ {descuentoPorDependiente.toLocaleString('es-DO', { minimumFractionDigits: 2 })} por dependiente adicional). Solo padres, suegros u otros dependientes adicionales; no incluye cónyuge ni hijos menores.
                 </p>
               </div>
 
@@ -421,12 +358,14 @@ Generado el: ${new Date().toLocaleDateString('es-DO')}
 
               {/* TSS with expandable details */}
               <div className="space-y-2">
-                <div
-                  className="p-3 rounded-xl border transition-all duration-200 hover:shadow-md cursor-pointer bg-orange-50 border-orange-200"
+                <button
+                  type="button"
+                  aria-expanded={isTssExpanded}
+                  className="w-full text-left block p-3 rounded-xl border transition-all duration-200 hover:shadow-md cursor-pointer bg-orange-50 border-orange-200"
                   onClick={() => setIsTssExpanded(!isTssExpanded)}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-3">
+                  <span className="flex items-center justify-between">
+                    <span className="flex items-center space-x-3">
                       <span className="text-base">🏥</span>
                       <span className="font-medium text-gray-800 text-sm lg:text-base">{results.tss.name}</span>
                       {isTssExpanded ? (
@@ -434,12 +373,12 @@ Generado el: ${new Date().toLocaleDateString('es-DO')}
                       ) : (
                         <ChevronRight className="w-4 h-4 text-gray-500" />
                       )}
-                    </div>
+                    </span>
                     <span className="text-sm lg:text-base font-bold text-orange-700">
                       {formatCurrency(results.tss.value)}
                     </span>
-                  </div>
-                </div>
+                  </span>
+                </button>
                 
                 {/* TSS Breakdown */}
                 {isTssExpanded && (
@@ -496,8 +435,8 @@ Generado el: ${new Date().toLocaleDateString('es-DO')}
                   <div>
                     <p className="opacity-90">Porcentaje Descuentos:</p>
                     <p className="text-base lg:text-lg font-bold">
-                      {results.cobro.value > 0 
-                        ? `${(((results.isr.value + results.tss.value) / (results.cobro.value + results.isr.value + results.tss.value)) * 100).toFixed(1)}%`
+                      {inputs.totalIngresos > 0 
+                        ? `${(((results.isr.value + results.tss.value) / inputs.totalIngresos) * 100).toFixed(1)}%`
                         : '0%'
                       }
                     </p>
@@ -517,25 +456,19 @@ Generado el: ${new Date().toLocaleDateString('es-DO')}
           <div className="grid md:grid-cols-2 gap-6">
             <div className="space-y-4">
               <h3 className="text-lg font-semibold text-gray-800 mb-3">
-                Escalas de Impuesto (Anuales)
+                Escalas de Impuesto {anio} (Anuales)
               </h3>
               <div className="space-y-2 text-sm">
-                <div className="flex justify-between p-3 bg-green-50 rounded-lg">
-                  <span className="text-xs sm:text-sm text-gray-700">RD$ 0 - RD$ {TAX_CONFIG.escala1Hasta.toLocaleString()}</span>
-                  <span className="font-semibold text-green-600">0%</span>
-                </div>
-                <div className="flex justify-between p-3 bg-yellow-50 rounded-lg">
-                  <span className="text-xs sm:text-sm text-gray-700">RD$ {(TAX_CONFIG.escala1Hasta + 0.01).toLocaleString()} - RD$ {TAX_CONFIG.escala2Hasta.toLocaleString()}</span>
-                  <span className="font-semibold text-yellow-600">{(TAX_CONFIG.escala2Porciento * 100)}%</span>
-                </div>
-                <div className="flex justify-between p-3 bg-orange-50 rounded-lg">
-                  <span className="text-xs sm:text-sm text-gray-700">RD$ {(TAX_CONFIG.escala2Hasta + 0.01).toLocaleString()} - RD$ {TAX_CONFIG.escala3Hasta.toLocaleString()}</span>
-                  <span className="font-semibold text-orange-600">{(TAX_CONFIG.escala3Porciento * 100)}%</span>
-                </div>
-                <div className="flex justify-between p-3 bg-red-50 rounded-lg">
-                  <span className="text-xs sm:text-sm text-gray-700">Más de RD$ {TAX_CONFIG.escala3Hasta.toLocaleString()}</span>
-                  <span className="font-semibold text-red-600">{(TAX_CONFIG.escala4Porciento * 100)}%</span>
-                </div>
+                {escala.tramos.map((t, i, tramos) => (
+                  <div key={i} className={`flex justify-between p-3 ${COLORES_TRAMO[i].fondo} rounded-lg`}>
+                    <span className="text-xs sm:text-sm text-gray-700">
+                      {i === 0 ? `RD$ 0 - ${monto(t.hasta)}`
+                        : i === tramos.length - 1 ? `Más de ${monto(tramos[i - 1].hasta)}`
+                        : `${monto(tramos[i - 1].hasta + 0.01)} - ${monto(t.hasta)}`}
+                    </span>
+                    <span className={`font-semibold ${COLORES_TRAMO[i].texto}`}>{+(t.tasa * 100).toFixed(2)}%</span>
+                  </div>
+                ))}
               </div>
             </div>
             
@@ -546,15 +479,15 @@ Generado el: ${new Date().toLocaleDateString('es-DO')}
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between p-3 bg-blue-50 rounded-lg">
                   <span className="text-gray-700">AFP (Pensiones)</span>
-                  <span className="font-semibold text-blue-600">{TAX_CONFIG.afpPorciento}%</span>
+                  <span className="font-semibold text-blue-600">{TAX_CONFIG.afpPorciento}% <span className="text-xs font-normal text-gray-500">(tope {monto(salarioMinimoCotizable * TAX_CONFIG.topeAfpMultiplier)})</span></span>
                 </div>
                 <div className="flex justify-between p-3 bg-indigo-50 rounded-lg">
                   <span className="text-gray-700">SFS (Salud)</span>
-                  <span className="font-semibold text-indigo-600">{TAX_CONFIG.sfsPorciento}%</span>
+                  <span className="font-semibold text-indigo-600">{TAX_CONFIG.sfsPorciento}% <span className="text-xs font-normal text-gray-500">(tope {monto(salarioMinimoCotizable * TAX_CONFIG.topeSfsMultiplier)})</span></span>
                 </div>
                 <div className="flex justify-between p-3 bg-purple-50 rounded-lg">
-                  <span className="text-gray-700">Descuento por Dependiente</span>
-                  <span className="font-semibold text-purple-600">RD$ {TAX_CONFIG.descuentoPorDependiente.toLocaleString()}</span>
+                  <span className="text-gray-700">Descuento por Dependiente Adicional</span>
+                  <span className="font-semibold text-purple-600">RD$ {descuentoPorDependiente.toLocaleString('es-DO', { minimumFractionDigits: 2 })}</span>
                 </div>
               </div>
             </div>
@@ -564,7 +497,7 @@ Generado el: ${new Date().toLocaleDateString('es-DO')}
         {/* Footer */}
         <div className="text-center mt-6 lg:mt-8 text-gray-500">
           <p className="text-sm">
-            Calculadora basada en las escalas vigentes de la DGII (Enero 2025)
+            Calculadora basada en las escalas de ISR y valores TSS de {nombrePeriodo}
           </p>
           <p className="text-xs mt-2">
             Esta herramienta es solo para fines informativos. Consulte con un profesional para asesoría fiscal específica.
