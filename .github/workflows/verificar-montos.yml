@@ -1,0 +1,47 @@
+name: Verificar montos DGII/TSS
+
+on:
+  schedule:
+    - cron: '17 13 * * 1' # lunes 13:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITULO: Revisar montos DGII/TSS
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Comparar montos con las fuentes oficiales
+        shell: bash
+        run: |
+          set -e
+          codigo=0
+          node scripts/verificar-montos.mjs > informe.md || codigo=$?
+          cat informe.md
+          if [ "$codigo" -eq 0 ]; then
+            exit 0
+          elif [ "$codigo" -ne 1 ]; then
+            echo "El script falló con código $codigo"
+            exit "$codigo"
+          fi
+          {
+            echo "Los montos de la app no coinciden con las fuentes oficiales, o alguna no se pudo leer. Agrega una fila nueva con fecha en \`MONTOS_TSS\` o \`ESCALAS_ISR\` de \`src/lib/isr.ts\` (nunca edites una anterior) y cierra este issue."
+            echo
+            cat informe.md
+          } > cuerpo.md
+          numero=$(gh issue list --state open --search "\"$TITULO\" in:title" --json number,title --jq "[.[] | select(.title == \"$TITULO\")] | sort_by(.number) | .[0].number // empty")
+          if [ -n "$numero" ]; then
+            gh issue edit "$numero" --body-file cuerpo.md
+          else
+            gh issue create --title "$TITULO" --body-file cuerpo.md
+          fi
