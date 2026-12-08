@@ -199,4 +199,4 @@ Esta herramienta es solo para fines informativos. Para asesoría fiscal específ
 
 ## 📄 Licencia
 
-Este proyecto está bajo la Licencia MIT - ver el archivo [LICENSE](LICENSE) para detalles.
+Este proyecto está bajo la Licencia MIT.
