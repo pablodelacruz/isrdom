@@ -105,7 +105,7 @@ npm test
 El workflow `.github/workflows/verificar-montos.yml` corre cada lunes (y a mano desde la pestaña Actions). Compara la exención ISR (DGII) y los topes, porcentajes y per cápita (TSS) con los valores vigentes hoy en `src/lib/isr.ts` (para los avisos de la TSS también vale una fila futura ya cargada). Si algo cambió o una fuente no se puede leer, abre (o actualiza) un único issue "Revisar montos DGII/TSS". Nada se corrige solo.
 
 ```bash
-node scripts/verificar-montos.mjs   # requiere Node 22.18+; exit 0 = todo coincide
+node scripts/verificar-montos.mjs   # requiere Node 22.23.4+; exit 0 = todo coincide
 ```
 
 GitHub desactiva las tareas programadas de los repos públicos tras 60 días sin actividad.
@@ -146,7 +146,8 @@ tests/isr.test.mjs             # Pruebas (npm test)
 
 ## 🎯 Características Técnicas
 
-- **Astro 4.0** para sitios estáticos optimizados
+- **Astro 7** para sitios estáticos optimizados
+- **Node.js 22.23.4+** (el Dockerfile usa Node 24)
 - **React 18** para componentes interactivos
 - **Tailwind CSS** para estilos
 - **TypeScript** para type safety
@@ -199,4 +200,4 @@ Esta herramienta es solo para fines informativos. Para asesoría fiscal específ
 
 ## 📄 Licencia
 
-Este proyecto está bajo la Licencia MIT - ver el archivo [LICENSE](LICENSE) para detalles.
+Este proyecto está bajo la Licencia MIT.

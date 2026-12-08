@@ -11,9 +11,3 @@
     @apply antialiased;
   }
 }
-
-@layer components {
-  .theme-transition {
-    @apply transition-colors duration-300;
-  }
-}
